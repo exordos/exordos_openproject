@@ -1,0 +1,470 @@
+{
+  "format": 1,
+  "element_name": "openproject",
+  "element_version": "18.0.1",
+  "plan": {
+    "element_description": "Open-source project management suite: projects, tasks, agile boards, Gantt charts, time tracking, wikis and team collaboration.",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain users reach OpenProject on; empty means the realm's default address."
+      },
+      "RAILS_ENV": {
+        "secret": false,
+        "default": "production",
+        "description": "Rails environment; keep production."
+      },
+      "SECRET_KEY_BASE": {
+        "secret": true,
+        "default": null,
+        "description": "Rails cookie/session secret; also seeds the database encryption key. Must stay stable across restarts."
+      },
+      "OPENPROJECT_HTTPS": {
+        "secret": false,
+        "default": "true",
+        "description": "Assume HTTPS (force_ssl/HSTS); set false only if the realm serves this app over plain http."
+      },
+      "OPENPROJECT_EDITION": {
+        "secret": false,
+        "default": "standard",
+        "description": "standard or bim; bim needs extra BIM converter tooling not installed here."
+      },
+      "RAILS_LOG_TO_STDOUT": {
+        "secret": false,
+        "default": "1",
+        "description": "Log to STDOUT so logs reach the journal."
+      },
+      "OPENPROJECT_HOST__NAME": {
+        "secret": false,
+        "default": null,
+        "description": "host[:port] the app is reached on for generated URLs; empty uses the request host (the realm publishes the address as EXORDOS_PUBLIC_URL)."
+      },
+      "RAILS_SERVE_STATIC_FILES": {
+        "secret": false,
+        "default": "1",
+        "description": "Rails serves public/ (precompiled assets) itself."
+      },
+      "OPENPROJECT_SEED__ADMIN__USER__MAIL": {
+        "secret": false,
+        "default": null,
+        "description": "Email for the seeded admin user; app default admin@example.net when unset."
+      },
+      "OPENPROJECT_ATTACHMENTS__STORAGE__PATH": {
+        "secret": false,
+        "default": "/var/lib/openproject/assets/files",
+        "description": "Directory where file attachments are stored on the node's data disk."
+      },
+      "OPENPROJECT_RAILS__RELATIVE__URL__ROOT": {
+        "secret": false,
+        "default": "",
+        "description": "Base path to serve the app under (e.g. /openproject); empty serves at root."
+      },
+      "OPENPROJECT_SEED__ADMIN__USER__PASSWORD": {
+        "secret": true,
+        "default": null,
+        "description": "Password for the seeded admin user (login stays admin); generated per deployment."
+      },
+      "OPENPROJECT_ENABLE__INTERNAL__ASSETS__SERVER": {
+        "secret": false,
+        "default": "true",
+        "description": "Serve precompiled assets from the app (set by docker/prod/web in production)."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {
+          "DATABASE_URL": "dsn"
+        },
+        "need": "PostgreSQL database",
+        "note": "Primary store (ActiveRecord via the pg gem) and GoodJob job queue; schema built by db:migrate (no structure.sql shipped).",
+        "class": "database",
+        "disable": [],
+        "element": "dbaas",
+        "fallback": "",
+        "provides": "postgres",
+        "required": true,
+        "satisfied_by": "catalog"
+      },
+      {
+        "env": {},
+        "need": "Redis cache",
+        "note": "rails_cache_store defaults to file_store; redis/memcache are opt-in.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "OPENPROJECT_RAILS__CACHE__STORE",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "OPENPROJECT_CACHE__REDIS__URL",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Memcached cache",
+        "note": "Only used when rails_cache_store=memcache.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "OPENPROJECT_CACHE__MEMCACHE__SERVER",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "S3-compatible object storage",
+        "note": "attachments_storage defaults to file (local disk); fog/S3 is opt-in.",
+        "class": "storage",
+        "disable": [
+          {
+            "name": "OPENPROJECT_ATTACHMENTS__STORAGE",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "SMTP outgoing email",
+        "note": "email_delivery_method defaults to nil (off); incoming IMAP mail is likewise off by default.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "OPENPROJECT_EMAIL__DELIVERY__METHOD",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Hocuspocus WebSocket server (collaborative editing)",
+        "note": "Enabled only when both hocuspocus url and secret are set (definition.rb:667); left unset.",
+        "class": "realtime",
+        "disable": [
+          {
+            "name": "OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__URL",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__SECRET",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "AppSignal monitoring",
+        "note": "Off unless APPSIGNAL_ENABLED=true.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "APPSIGNAL_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Update-check badge (releases.openproject.com)",
+        "note": "Security/update badge pings releases.openproject.com; displayed by default, switched off.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "OPENPROJECT_SECURITY_BADGE_DISPLAYED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "web",
+        "root": false,
+        "ports": [
+          8080
+        ],
+        "command": "bundle exec rails server -u puma -b 0.0.0.0 -p 8080",
+        "ui_port": 8080,
+        "workdir": ".",
+        "root_reason": ""
+      },
+      {
+        "name": "worker",
+        "root": false,
+        "ports": [],
+        "command": "bundle exec good_job start",
+        "ui_port": null,
+        "workdir": ".",
+        "root_reason": ""
+      }
+    ],
+    "setup": {
+      "guides": [
+        "ruby",
+        "node",
+        "rails"
+      ],
+      "runtime": "ruby4.0.10",
+      "state_dirs": [
+        {
+          "path": "/var/lib/openproject/assets/files",
+          "what": "File attachments (OPENPROJECT_ATTACHMENTS__STORAGE__PATH)",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [
+        "node24.22.1"
+      ],
+      "data_disk_size": 10,
+      "system_packages": [
+        "imagemagick",
+        "tesseract-ocr",
+        "poppler-utils",
+        "unrtf",
+        "catdoc",
+        "file"
+      ],
+      "install_commands": [
+        "bundle install",
+        "export PATH=/opt/exordos-node/bin:$PATH && npm ci",
+        "export PATH=/opt/exordos-node/bin:$PATH && export RAILS_ENV=production && export OPENPROJECT_ANGULAR_UGLIFY=true && export SECRET_KEY_BASE=\"$(openssl rand -hex 64)\" && export DATABASE_URL=nulldb://db && bin/rails openproject:plugins:register_frontend assets:precompile",
+        "cp config/database.production.yml config/database.yml",
+        "rm -rf node_modules frontend/node_modules frontend/.angular tmp/cache/assets"
+      ],
+      "migrate_commands": [
+        "bundle exec rake db:migrate",
+        "bundle exec rake db:seed"
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".env.example": "b194efdc423ea97b815a0bcb904295da27c8653931558859251462c3e892c1d7",
+      ".env.test.local.example": "f263a65d4a8422d8729cd6cefd79e97bcb46a398e412488f27badefe574ce73c",
+      ".github/workflows/ai-involvement-check.yml": "66f941fa5e69de7fe779eb1bf7e9bb7762b03960e11e6cb0eff4c193560f58f8",
+      ".github/workflows/blocknote-extensions-publish.yml": "b84fd43d90654968dd3c21464d1715251e465100f2d706d730ad2e7aefd384cb",
+      ".github/workflows/blocknote-extensions-test.yml": "ca0f3cc87b9a34c87f5017198e07401bd99ff7ba7a9f89c83a3acb24738f664d",
+      ".github/workflows/brakeman-scan-core.yml": "676cb049c18192b74f195d4e2a0fdf9f8b90ec721c92308dd88bc84fbfc5a7d5",
+      ".github/workflows/cla.yml": "72a1cbd9dda61cba0e6ca11f4c90c14dd30fe8f0800e7a6e291e78c4ab5a78f9",
+      ".github/workflows/codeql-scan-core.yml": "2cb94e2045ac0bfdcd529f83e444c8a6454e459fc951c8af5c9f34526fc31683",
+      ".github/workflows/continuous-delivery.yml": "1341766021789cbe99458c197748af6fac4e1c3c681829e19f01617b4c740ec3",
+      ".github/workflows/core-docker-release.yml": "ae62147e58f5c7c02ce2dca7128a9cdac0520722de42fc332818097d295d8f93",
+      ".github/workflows/create-merge-from-previous-release-branch-pr.yml": "5b0345f3b0d295e17a0f5bca4876c0c0d52d4509a0afa2455f8bdae3b61b03d7",
+      ".github/workflows/create-merge-release-into-dev-pr.yml": "9bf55031afa3eefb6ab9aa059ba6d6ebaa3e8c93df773f48309f670f3ab68c8e",
+      ".github/workflows/crowdin.yml": "24e40f268b8b0182751163bb6eea7ae3b764df86f21d82c252a00418f51b2250",
+      ".github/workflows/danger.yml": "6e83d63d5b2e4ebb82ef36c367d71e991608d8faa890e79ccdcbe61eb4f5ab54",
+      ".github/workflows/dependency-review.yml": "ffdbc2d23cb4b4ac03f4054e895fc885d4f3ed9db50407ba2fe35c24bd92c2e9",
+      ".github/workflows/docs.yaml": "12d297d2737c9388309d4598a396f093c56af7d4fafed649f7362b9e47257f98",
+      ".github/workflows/downstream-ci.yml": "72449cb8fb1ee05ce07f1639934ddc6612a2437aeb3dcd4cb1ee724c6fe291dd",
+      ".github/workflows/email-notification.yml": "de6c794da2f56a3860755db963ff19d7ef423deaddd8cf846fb3d5374e9615c7",
+      ".github/workflows/erb-lint-core.yml": "bad63f06e4c692a902f8b387a61073de5747162c129309dbee98de860151d664",
+      ".github/workflows/eslint-core.yml": "efe04ee2bbbe6ef10267d9441089d785303aa85800564ddae1948fe9d84a9c00",
+      ".github/workflows/hocuspocus-docker.yml": "4b0c56bb4005b1f17155e92d4804ed2b5ef2793076fbfa554439ba2449e3bb00",
+      ".github/workflows/hocuspocus-test.yml": "4a46c16ef2386921297f974c39920c1e684d0d476a40d6dd2ebb31703b624977",
+      ".github/workflows/hocuspocus-version-skew.yml": "3cfd6ae8562ea25b046c4dd84104dc29eefecd0381bc0e289c894e6cc9666026",
+      ".github/workflows/i18n-tasks.yml": "5014b16e254c4b5f1c4c6fe0a09a7b536cabce3eb3d84831151ceaaeb965ae37",
+      ".github/workflows/label-contribution.yml": "98efe5f7bd15b6c73cdc621855ed27211a6e981a16c17c69581d6bfbe24eb61e",
+      ".github/workflows/migrate-without-optional-extensions.yml": "1ea6d8ac3623a0cee013f52a8402c5d01d088a505b0363e9edbb354bf8d157c5",
+      ".github/workflows/npm-audit.yml": "d3a8965c543cf6c15dabaf30c7592882e50054b637f256f93e0547f27f3f4cc6",
+      ".github/workflows/openapi.yaml": "ce97e11cd17d6eeea785ba18c5063784a4605d8c8632f27d3956df1f2f1c5d44",
+      ".github/workflows/packager.yml": "de69accf18380b4928746e8386cfa59190b313e36a3543a6075c624c00236b61",
+      ".github/workflows/pullpreview.yml": "cd79b3c54d4e27d00fc88b71f49275962f8b666040fb5cfbaa6a3b8415f72d68",
+      ".github/workflows/rubocop-core.yml": "aac5883bb3ce57444773a02c9740fa675fb514be65f316a254a30dd62e384016",
+      ".github/workflows/seed-all-locales.yml": "16914897a2dd26844ef62dc512770b9c78b2ef6d2ff2e4b0a3c45f0ac548842b",
+      ".github/workflows/sync-internal-fork.yml": "7e9749ef1edad5db0e50ec91bb3d90c4b357e645bd67f1de81053a3933d1a673",
+      ".github/workflows/test-core.yml": "21695454933423bd6bc1d4475627e7a138614bab565314a12e1eff774c6a1f95",
+      ".github/workflows/test-frontend-unit.yml": "3997b63a985ef1ddd472a5c4ed0bec764176d11fb8f3ad4cfed540f741b0d28a",
+      ".github/workflows/typos-core.yml": "7db88e0e5627ce53382351ffe8d98c243cc147150b030a238ee9ebef45f6825d",
+      ".github/workflows/work-package-check.yml": "169b1e3c3f479063c6444b228cdd241a8c837487821bdd83749e5e2dbe4c9406",
+      ".github/workflows/yamllint-core.yml": "774106f6693b7aa50032a6ec121e627ff897223509e495e885b9a63b7ba7281f",
+      ".github/workflows/zizmor-scan.yml": "70bc846f8baaba465bfe700397b0d1d2cc45aac06df45a46922ca71c020e073e",
+      ".oss-scanner/Dockerfile": "9a275da0c7d9a0c6cdc9aa92faa409e328245bb9df0fd77604151d67841f4ed2",
+      ".oss-scanner/Dockerfile.dockerignore": "9653896b300761f9d4cda314122cfc513401133a512c5cf3d97a0cbcae6ca404",
+      ".ruby-version": "5e6d0de69c342ec48070e2bdd9c68fe4c7ae9d59a01d1e3d5ddbff022da32828",
+      "Gemfile": "6dd449da8127aa6e0f22c99fa87a6880eaf936fcfc36f96dfc9c1b487a0f7dae",
+      "Gemfile.lock": "61bb0fcc23cac48e6c2788fe6d537c5efe1d65216c04b8bb30429f841dee9f4f",
+      "Procfile": "950c963c4135dee5b3b5a21c7998fb34d72b27bf5623cc1767ec56715606cfd1",
+      "docker-compose.ci.yml": "db8e4f963f3631d1456121b7b3f164d5db48f192dcfedbe69dd25e01f47ef7a8",
+      "docker-compose.override.example.yml": "3595d98bf38ffc146864357d6e011561df70788d9c64b33928ee0b543b13b397",
+      "docker-compose.yml": "3ff62f8ae6915453b4cf5d9e8aca3487b908be886ca28d7f3c1f7c7309782a76",
+      "docker/ci/Dockerfile": "e0141b108ca2d64e20b063afb0fcac917badc6fc3806eb052aa528ab82f4d370",
+      "docker/dev/backend/Dockerfile": "5183c7244d680fbf4a4cb0097241bc876458ef4d9ce3f6447130563597aa6142",
+      "docker/dev/frontend/Dockerfile": "825ab98d5addceb3f02dd7c9c215be1562e37a41562787e81d05eb477fde206d",
+      "docker/dev/garage/docker-compose.core-override.example.yml": "01fc003f44b7ed21ad5fcd0658237be3045f7f1976019e0f10d5def67ab76896",
+      "docker/dev/garage/docker-compose.yml": "3be2d6388faa9b83afb357040a187bee353b8bff3c17eba4c85bc9269fa34bfd",
+      "docker/dev/gitlab/docker-compose.override.example.yml": "832c086315f01a48435176d69726877ac00b446c40ef0dc95f6bd08cf0e7106c",
+      "docker/dev/gitlab/docker-compose.yml": "41fa2b5ff9b901ad0b31c01ca7e396b2ecd9d07b8776cb03bfe9f918356d9450",
+      "docker/dev/jira-software/.env": "0d57a6570cfddccd9083ce4a3bf4776cb6a02180cb9ece8306bf39d9b4bddf2a",
+      "docker/dev/jira-software/docker-compose.yml": "43c17863d2c75cdd3c9dd270feda04aa46e60855797c6bc59ba3d951f46a4bd0",
+      "docker/dev/keycloak/docker-compose.yml": "50ff44e42741a1b03879632883f732abe2d909876c08332d684245b497b9c2d3",
+      "docker/dev/nextcloud/docker-compose.yml": "e07ddd3c088a952ffa04f632da4735a4f304e97cba8f4bd65b22a16a092b6e33",
+      "docker/dev/squashtm/docker-compose.yml": "e909cd3a9ab385d00e73c5abbbc828b3b631cc1b21ff88450203539fdf6f5358",
+      "docker/dev/tls/docker-compose.core-override.example.yml": "3682cc437fd91d6b720eaf07cd58ba0d37b42b66e60b5facb497aad071ba58e2",
+      "docker/dev/tls/docker-compose.override.example.yml": "d90550ce1c9e346b6f6324b7b3c4702ea3fc9984f953a95300bc378a0e80fc24",
+      "docker/dev/tls/docker-compose.yml": "d2f3a29877010adff96ee1907d0088f6bf69518fcbe54fa47ceed12a71c5a47e",
+      "docker/dev/xwiki/.env.example": "630f1c320841abdb0a0ed7e8cfe3554d03717107071d2c74d42db39720ca15c5",
+      "docker/dev/xwiki/docker-compose.override.example.yml": "920099d4e3c8be692f90bde510a7f9be303f6c68f0d6d82241fb3e60da5a605b",
+      "docker/dev/xwiki/docker-compose.yml": "21cfb9689845697fab9e1cc02a8e8add738377fd425c6179107fc8533c304f79",
+      "docker/prod/Dockerfile": "ab4d08c2baf71998c28332f833455f7cb6945f751ae3014bb980511c261b6058",
+      "docker/prod/mysql-to-postgres/Dockerfile": "5b5cfea95b112abf1cf45a3e9f3d94b9053bc500787c73793587c68a2d361013",
+      "docker/pullpreview/docker-compose.yml": "dc4940ccc8217ea9e8108e63c7217ff0502ff6bdc37bc5753e952e7e42c26c44",
+      "extensions/blocknote-extensions/.env.example": "95368e92d00d4168963c4ac8458348078e72e220efea4bef58f130e88d38d17b",
+      "extensions/blocknote-extensions/package-lock.json": "d418890aa7d466f4f2045d9b46dbb26d8c377e35cc23c3f69550a4ab06c03433",
+      "extensions/blocknote-extensions/package.json": "4795ee13728d31f84d89bcb7deb80e5005058db03208c1fcb74fdc1a8d47bef5",
+      "extensions/op-blocknote-hocuspocus/Dockerfile": "d53400cf0c2afd3c4e5a6e9001d1c49ee3f4805118abd4c54e38e37fa51cf6fa",
+      "extensions/op-blocknote-hocuspocus/package-lock.json": "b6783c9cc082bde2d73d79af62a5274b48edac3bcf47279f6c7d2edce5609db0",
+      "extensions/op-blocknote-hocuspocus/package.json": "3386af82197adc86ad8c1436fee303e132fef1a75d7dee189ae72c92f18303e2",
+      "frontend/package-lock.json": "20f6cf6e95ab148a7aca64cfe668e9e3535ee2f040197d2534dab12019b1b5f9",
+      "frontend/package.json": "a04752211d10f1a7fcd37d1ca350f186d3d7f01611f4ff6676c73489d4ee4092",
+      "modules/bim/Gemfile": "4a360a86e18c23cf3409551da97f2fce9e46fade0c50e9ac0571338c26a89ca6",
+      "modules/budgets/Gemfile": "00246fae708cba9a337f7cb744334f82ffc25e15ffe277277441a5f4457e1c9a",
+      "modules/grids/Gemfile": "00246fae708cba9a337f7cb744334f82ffc25e15ffe277277441a5f4457e1c9a",
+      "modules/ldap_departments/Gemfile": "00246fae708cba9a337f7cb744334f82ffc25e15ffe277277441a5f4457e1c9a",
+      "modules/ldap_groups/Gemfile": "00246fae708cba9a337f7cb744334f82ffc25e15ffe277277441a5f4457e1c9a",
+      "modules/ldap_groups/Gemfile.lock": "8c36b6cc6dd94cb7d29dd11adeba0ced06fe9c97cce44b6b3d03651641f6bede",
+      "modules/my_page/Gemfile": "00246fae708cba9a337f7cb744334f82ffc25e15ffe277277441a5f4457e1c9a",
+      "modules/recaptcha/Gemfile": "4a360a86e18c23cf3409551da97f2fce9e46fade0c50e9ac0571338c26a89ca6",
+      "modules/reporting/Gemfile": "4a360a86e18c23cf3409551da97f2fce9e46fade0c50e9ac0571338c26a89ca6",
+      "package-lock.json": "9d0e53745a296b967b1f5c0c565491c660089518b2dea301b19768451adf5ea8",
+      "package.json": "4303b2f1a31a7e9359ce4703e6f7b48437cddb21b33f5a23cee29b3ab7a66260"
+    },
+    "settings": [
+      "APPSIGNAL_DEBUG",
+      "APPSIGNAL_ENABLED",
+      "APPSIGNAL_KEY",
+      "APPSIGNAL_NAME",
+      "APPSIGNAL_SEND_APPLICATION_LOGS",
+      "APP_PATH",
+      "BANNER",
+      "BUNDLE_GEMFILE",
+      "CI",
+      "CI_JOBS",
+      "DOCKER",
+      "EAGER_LOAD",
+      "FE_HOST",
+      "FE_PORT",
+      "HOST",
+      "MAGICK_CONFIGURE_PATH",
+      "OPENPROJECT_ATTACHMENTS__STORAGE__PATH",
+      "OPENPROJECT_CLI_PROXY",
+      "OPENPROJECT_DEV_EXTRA_HOSTS",
+      "OPENPROJECT_DISABLE_DEV_ASSET_PROXY",
+      "OPENPROJECT_DISABLE__MIGRATIONS__CHECK",
+      "OPENPROJECT_DISABLE__SECRET_KEY_BASE__CHECK",
+      "OPENPROJECT_DISABLE__YJIT",
+      "OPENPROJECT_DOCKER_DEV_TLD",
+      "OPENPROJECT_EMAIL_DELIVERY_METHOD",
+      "OPENPROJECT_HOST__NAME",
+      "OPENPROJECT_HTTPS",
+      "OPENPROJECT_MIGRATION_BATCH_SIZE",
+      "OPENPROJECT_PROD_DEPRECATIONS",
+      "OPENPROJECT_PROMETHEUS_EXPORT",
+      "OPENPROJECT_RACK_PROFILER_ENABLED",
+      "OPENPROJECT_SAML_SAML_IDP__CERT",
+      "OPENPROJECT_SEED_LOCALE",
+      "OPENPROJECT_SHOW_DEPRECATIONS",
+      "OPENPROJECT_SKIP_DB_ENCODING_CHECK",
+      "OPENPROJECT_URL",
+      "OP_DEV_USER_SEEDER_ENABLED",
+      "OS",
+      "PGHOST",
+      "PGPASSWORD",
+      "PGUSER",
+      "PORT",
+      "PROXY_HOSTNAME",
+      "RACK_TIMEOUT_SERVICE_TIMEOUT",
+      "RACK_TIMEOUT_TERM_ON_TIMEOUT",
+      "RACK_TIMEOUT_WAIT_TIMEOUT",
+      "RAILS_ENV",
+      "RAILS_LOG_LEVEL",
+      "RAILS_LOG_TO_STDOUT",
+      "RAILS_MASTER_KEY",
+      "RAILS_MAX_THREADS",
+      "RAILS_MIN_THREADS",
+      "RAILS_SERVE_STATIC_FILES",
+      "SECRET",
+      "SECRET_KEY_BASE",
+      "SERVER_NAME",
+      "SILENCE_SQL_LOGS",
+      "SSL_CERT_FILE",
+      "STATSD_HOST",
+      "STATSD_PORT",
+      "TEST_ENV_NUMBER",
+      "VITEST_SHARD",
+      "VITE_API_KEY",
+      "VITE_OPENPROJECT_URL",
+      "WAIT_FOR_DB_TIMEOUT_SECONDS",
+      "incomingmail",
+      "incomingmailip",
+      "incomingmailport",
+      "os",
+      "outgoingmail",
+      "outgoingmailip",
+      "outgoingmailport",
+      "ownwebserver",
+      "psqlserver",
+      "psqlserverport",
+      "s3cloudstorage",
+      "ssl_certificate",
+      "ssl_key",
+      "ssoport",
+      "ssoserver",
+      "ssosolution",
+      "webserverapp"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/opf/openproject/archive/refs/tags/v18.0.1.tar.gz",
+    "ref": ""
+  }
+}

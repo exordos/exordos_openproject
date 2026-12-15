@@ -1,0 +1,290 @@
+name: openproject
+tags:
+- user
+description: 'Open-source project management suite: projects, tasks, agile boards, Gantt charts, time tracking, wikis and team collaboration.'
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  dbaas:
+    from_version: 2.2.4
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  pg18:
+    element: $dbaas
+    kind: resource
+    link: $dbaas.types.postgres.versions.$pg18
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    openproject_node:
+      name: openproject
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $openproject.imports.$var_default_cores:value
+      ram: $openproject.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 14
+          image: "{{ images.openproject }}"
+          label: root
+        - size: $core.vs.variables.$openproject_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    openproject_realm_ingress_ipv4:
+      name: openproject_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    openproject_realm_public_scheme:
+      name: openproject_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    openproject_realm_public_record:
+      name: openproject_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    openproject_data_disk_size:
+      name: openproject_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    openproject_realm_ingress_ipv4:
+      name: openproject_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$openproject_realm_ingress_ipv4:uuid
+      value: $openproject.imports.$var_realm_ingress_ipv4:value
+    openproject_realm_public_scheme:
+      name: openproject_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$openproject_realm_public_scheme:uuid
+      value: https
+    openproject_realm_public_record:
+      name: openproject_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$openproject_realm_public_record:uuid
+      value: openproject
+    openproject_data_disk_size:
+      name: openproject data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 10
+      variable: $core.vs.variables.$openproject_data_disk_size:uuid
+  $core.config.configs:
+    openproject_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/openproject/openproject.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$openproject_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_openproject-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain users reach OpenProject on; empty means the realm's default address.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # Rails environment; keep production.
+          RAILS_ENV=production
+          # force_ssl/HSTS and secure cookies follow the scheme the realm serves this app on:
+          # run.sh derives OPENPROJECT_HTTPS from EXORDOS_PUBLIC_URL (https:// -> true, http:// -> false).
+          # Set OPENPROJECT_HTTPS here to override the derived value.
+          # standard or bim; bim needs extra BIM converter tooling not installed here.
+          OPENPROJECT_EDITION=standard
+          # Log to STDOUT so logs reach the journal.
+          RAILS_LOG_TO_STDOUT=1
+          # Rails serves public/ (precompiled assets) itself.
+          RAILS_SERVE_STATIC_FILES=1
+          # Serve precompiled assets from the app (set by docker/prod/web in production).
+          OPENPROJECT_ENABLE__INTERNAL__ASSETS__SERVER=true
+          # host[:port] the app is reached on for generated URLs, and the host
+          # host-authorization accepts: the address the realm publishes it at.
+          # Host authorization also accepts the node's own addresses, so the realm's probes of
+          # the backend port are not rejected as blocked hosts; a deployer's own domain can be
+          # added to this YAML list.
+          OPENPROJECT_HOST__NAME='{$core.dns.domains.records.$openproject_dns:full_name}'
+          OPENPROJECT_ADDITIONAL_HOST_NAMES='["{$core.compute.nodes.$openproject_node:default_network:ipv4}", "127.0.0.1", "localhost"]'
+          # Directory where file attachments are stored on the node's data disk.
+          OPENPROJECT_ATTACHMENTS__STORAGE__PATH=/var/lib/openproject/assets/files
+          # Base path to serve the app under (e.g. /openproject); empty serves at root.
+          OPENPROJECT_RAILS__RELATIVE__URL__ROOT=''
+          # The seeded admin's mail is the application default (admin@example.net) when unset;
+          # its password is generated below and can be changed in the UI.
+          # Switched off (the plan's dependencies): Redis cache.
+          # OPENPROJECT_RAILS__CACHE__STORE: left unset - off without it.
+          # OPENPROJECT_CACHE__REDIS__URL: left unset - off without it.
+          # Switched off (the plan's dependencies): Memcached cache.
+          # OPENPROJECT_CACHE__MEMCACHE__SERVER: left unset - off without it.
+          # Switched off (the plan's dependencies): S3-compatible object storage.
+          # OPENPROJECT_ATTACHMENTS__STORAGE: left unset - off without it.
+          # Switched off (the plan's dependencies): SMTP outgoing email.
+          # OPENPROJECT_EMAIL__DELIVERY__METHOD: left unset - off without it.
+          # Switched off (the plan's dependencies): Hocuspocus WebSocket server (collaborative editing).
+          # OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__URL: left unset - off without it.
+          # OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__SECRET: left unset - off without it.
+          # Switched off (the plan's dependencies): AppSignal monitoring.
+          # APPSIGNAL_ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): Update-check badge (releases.openproject.com).
+          OPENPROJECT_SECURITY_BADGE_DISPLAYED=false
+          DATABASE_URL='postgresql://{$dbaas.types.postgres.instances.$openproject_postgres.users.$openproject_postgres_user:name}:{$core.secret.passwords.$openproject_postgres_password:value}@{$dbaas.types.postgres.instances.$openproject_postgres:join(ipsv4)}:5432/{$dbaas.types.postgres.instances.$openproject_postgres.databases.$openproject_postgres_db:name}'
+          SECRET_KEY_BASE='{$core.secret.passwords.$openproject_secret_secret_key_base:value}'
+          OPENPROJECT_SEED__ADMIN__USER__PASSWORD='{$core.secret.passwords.$openproject_secret_openproject_seed__admin__user__password:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$openproject_realm_public_scheme:value}://{$core.dns.domains.records.$openproject_dns:full_name}'
+          "
+  $core.em.services:
+    openproject_web:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: openproject-web
+      path: /usr/local/libexec/elementizer/openproject/run.sh . bundle exec rails server -u puma -b 0.0.0.0 -p 8080
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$openproject_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+    openproject_worker:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: openproject-worker
+      path: /usr/local/libexec/elementizer/openproject/run.sh . bundle exec good_job start
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$openproject_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $openproject.imports.$core_lb.backend_pools:
+    openproject_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $openproject.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$openproject_node:default_network:ipv4
+        port: 8080
+        weight: 1
+  $core.dns.domains.records:
+    openproject_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$openproject_realm_public_record:value
+        address: $core.vs.variables.$openproject_realm_ingress_ipv4:value
+  $openproject.imports.$core_lb.vhosts:
+    openproject_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $openproject.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$openproject_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$openproject_http.routes:
+    openproject_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$openproject_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$openproject_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    openproject_postgres_password:
+      name: openproject_postgres_password
+      description: openproject database password
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    openproject_secret_secret_key_base:
+      name: openproject_secret_secret_key_base
+      description: openproject SECRET_KEY_BASE
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    openproject_secret_openproject_seed__admin__user__password:
+      name: openproject_secret_openproject_seed__admin__user__password
+      description: openproject OPENPROJECT_SEED__ADMIN__USER__PASSWORD
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+  $dbaas.types.postgres.instances:
+    openproject_postgres:
+      name: openproject-postgres
+      nodes_number: 1
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cpu: 1
+      ram: 1024
+      disk_size: 15
+      version: $openproject.imports.$pg18:uuid
+  $dbaas.types.postgres.instances.$openproject_postgres.users:
+    openproject_postgres_user:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: openproject_postgres_user
+      password: $core.secret.passwords.$openproject_postgres_password:value
+      instance: $dbaas.types.postgres.instances.$openproject_postgres:uuid
+  $dbaas.types.postgres.instances.$openproject_postgres.databases:
+    openproject_postgres_db:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: openproject_postgres_db
+      owner: $dbaas.types.postgres.instances.$openproject_postgres.users.$openproject_postgres_user:uuid
+      instance: $dbaas.types.postgres.instances.$openproject_postgres:uuid
+exports:
+  var_openproject_realm_ingress_ipv4:
+    link: $core.vs.variables.$openproject_realm_ingress_ipv4
+  var_openproject_realm_public_scheme:
+    link: $core.vs.variables.$openproject_realm_public_scheme
+  var_openproject_realm_public_record:
+    link: $core.vs.variables.$openproject_realm_public_record
+  elementizer_publication_pool_openproject_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$openproject_ui_pool
